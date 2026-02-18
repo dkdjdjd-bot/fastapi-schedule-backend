@@ -1,6 +1,11 @@
-# Schedule Management Backend
+# Schedule Management API
 
-A simple FastAPI-based backend service for managing schedule items, featuring full CRUD operations and an in-memory data store.
+A production-style FastAPI backend for managing schedule items, built with:
+
+- **FastAPI** – high-performance async web framework
+- **SQLModel** – unified ORM + Pydantic validation (built on SQLAlchemy & Pydantic v2)
+- **SQLite** (default) / **PostgreSQL** (optional) – pluggable via a single env var
+- **pytest + httpx** – full integration test suite following TDD principles
 
 ---
 
@@ -8,23 +13,59 @@ A simple FastAPI-based backend service for managing schedule items, featuring fu
 
 ```
 fastapi-schedule-backend/
-├── main.py           # FastAPI application (models + endpoints)
-├── requirements.txt  # Python dependencies
-└── README.md         # This file
+├── app/
+│   ├── __init__.py
+│   ├── main.py                     # FastAPI app, lifespan, router registration
+│   ├── dependencies.py             # Shared FastAPI dependencies (DB session)
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── config.py               # Pydantic Settings (env vars / .env file)
+│   │   └── database.py             # Engine, session factory, table helpers
+│   ├── models/
+│   │   ├── __init__.py
+│   │   └── schedule.py             # SQLModel ORM table model
+│   ├── schemas/
+│   │   ├── __init__.py
+│   │   └── schedule.py             # Pydantic schemas: Create / Update / Read
+│   ├── crud/
+│   │   ├── __init__.py
+│   │   └── schedule.py             # CRUD functions (no HTTP concerns)
+│   ├── api/
+│   │   ├── __init__.py
+│   │   └── routers/
+│   │       ├── __init__.py
+│   │       └── schedule.py         # APIRouter with all 5 endpoints
+│   └── tests/
+│       ├── __init__.py
+│       └── test_schedule_api.py    # Integration test suite (TDD)
+├── scripts/
+│   └── init_db.py                  # Manual DB initialisation helper
+├── .env.example                    # Environment variable reference
+├── pyproject.toml                  # Project metadata and dependencies
+├── requirements.txt                # Legacy pip requirements (kept for compatibility)
+└── README.md
 ```
 
 ---
 
 ## Prerequisites
 
-- Python **3.10+**
-- `pip` (or any compatible package manager)
+| Tool | Minimum version |
+|------|----------------|
+| Python | 3.10 |
+| pip | 23+ |
 
 ---
 
-## Setup & Run
+## Installation
 
-### 1. Create and activate a virtual environment *(recommended)*
+### 1 – Clone / enter the project directory
+
+```bash
+cd fastapi-schedule-backend
+```
+
+### 2 – Create and activate a virtual environment
 
 ```bash
 python -m venv .venv
@@ -36,132 +77,189 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 ```
 
-### 2. Install dependencies
+### 3 – Install dependencies
 
 ```bash
-pip install -r requirements.txt
+# Production + dev dependencies (recommended)
+pip install -e ".[dev]"
+
+# Production only
+pip install -e .
 ```
 
-### 3. Start the server with Uvicorn
+### 4 – Configure environment variables
 
 ```bash
-uvicorn main:app --reload
-```
-
-| Flag       | Purpose                                      |
-|------------|----------------------------------------------|
-| `main:app` | Points to the `app` object inside `main.py`  |
-| `--reload` | Auto-restarts on code changes (dev mode)     |
-
-The server will start at **`http://127.0.0.1:8000`** by default.
-
-#### Optional flags
-
-```bash
-# Custom host and port
-uvicorn main:app --reload --host 0.0.0.0 --port 8080
+cp .env.example .env
+# Edit .env if you want to change DATABASE_URL or any other setting.
 ```
 
 ---
 
-## Interactive API Documentation
-
-Once the server is running, open your browser and visit:
-
-| UI         | URL                                    |
-|------------|----------------------------------------|
-| Swagger UI | <http://127.0.0.1:8000/docs>           |
-| ReDoc      | <http://127.0.0.1:8000/redoc>          |
-
----
-
-## API Endpoints
-
-| Method   | Path                    | Description                    |
-|----------|-------------------------|--------------------------------|
-| `GET`    | `/`                     | Health-check / welcome         |
-| `POST`   | `/schedules`            | Create a new schedule item     |
-| `GET`    | `/schedules`            | List all schedule items        |
-| `GET`    | `/schedules/{item_id}`  | Get a single item by UUID      |
-| `PUT`    | `/schedules/{item_id}`  | Update an item (partial OK)    |
-| `DELETE` | `/schedules/{item_id}`  | Delete an item                 |
-
----
-
-## Data Model
-
-### `ScheduleItem`
-
-| Field         | Type            | Notes                          |
-|---------------|-----------------|--------------------------------|
-| `id`          | `UUID`          | Auto-generated on creation     |
-| `title`       | `str`           | Required, 1–200 characters     |
-| `description` | `str` (opt.)    | Optional, up to 1 000 chars    |
-| `start_time`  | `datetime`      | ISO 8601, e.g. `2025-06-01T09:00:00` |
-| `end_time`    | `datetime`      | Must be **after** `start_time` |
-| `created_at`  | `datetime`      | Auto-generated (UTC) on creation |
-
----
-
-## Example Usage
-
-### Create a schedule item
+## Running the Application
 
 ```bash
-curl -X POST http://127.0.0.1:8000/schedules \
+uvicorn app.main:app --reload
+```
+
+| Flag | Purpose |
+|------|---------|
+| `app.main:app` | Module path to the FastAPI instance |
+| `--reload` | Auto-restart on code changes (dev mode only) |
+
+The server starts at **`http://127.0.0.1:8000`**.
+
+### Custom host / port
+
+```bash
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
+```
+
+### Interactive API documentation
+
+| UI | URL |
+|----|-----|
+| Swagger UI | <http://127.0.0.1:8000/docs> |
+| ReDoc | <http://127.0.0.1:8000/redoc> |
+
+---
+
+## Environment Variables
+
+All variables can be set in a `.env` file at the project root (copied from `.env.example`) or exported as real environment variables. Real environment variables always take precedence.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DATABASE_URL` | `sqlite:///./app.db` | SQLAlchemy database URL |
+| `DATABASE_ECHO` | `false` | Print SQL statements to stdout |
+| `APP_NAME` | `Schedule Management API` | API title shown in docs |
+| `APP_VERSION` | `2.0.0` | API version shown in docs |
+
+### Switching to PostgreSQL
+
+```bash
+# .env
+DATABASE_URL=postgresql://user:password@localhost:5432/schedule_db
+```
+
+`psycopg2-binary` is already listed as a dependency so no extra install is needed.
+
+---
+
+## Database Initialisation
+
+The application automatically creates tables on startup via the lifespan handler. For manual initialisation (e.g. in CI pipelines or Docker entrypoints):
+
+```bash
+python scripts/init_db.py
+```
+
+---
+
+## Running Tests
+
+Tests use an isolated **in-memory SQLite** database — no `.env` setup required.
+
+```bash
+# Run the full suite
+pytest
+
+# Verbose output with short tracebacks (default via pyproject.toml)
+pytest -v --tb=short
+
+# Run a specific test class
+pytest app/tests/test_schedule_api.py::TestCreateScheduleItem -v
+
+# Run a single test
+pytest app/tests/test_schedule_api.py::TestDeleteScheduleItem::test_double_delete_returns_404 -v
+```
+
+---
+
+## API Reference
+
+### Base URL
+
+```
+http://127.0.0.1:8000/api/v1
+```
+
+### Endpoints
+
+| Method | Path | Status codes | Description |
+|--------|------|-------------|-------------|
+| `GET` | `/` | 200 | Health check |
+| `POST` | `/schedules` | 201, 422 | Create a schedule item |
+| `GET` | `/schedules` | 200 | List all items (sorted by start_time ↑) |
+| `GET` | `/schedules/{id}` | 200, 404, 422 | Get item by UUID |
+| `PUT` | `/schedules/{id}` | 200, 404, 422 | Partial update |
+| `DELETE` | `/schedules/{id}` | 204, 404 | Delete item |
+
+### `ScheduleItem` schema
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | `UUID` | Auto-generated (server-side) |
+| `title` | `string` | Required · 1–200 chars |
+| `description` | `string \| null` | Optional · max 1 000 chars |
+| `start_time` | `datetime` | ISO 8601 |
+| `end_time` | `datetime` | ISO 8601 · must be after `start_time` |
+| `created_at` | `datetime` | Auto-generated (server-side, UTC) |
+
+---
+
+## Example `curl` Calls
+
+### Create
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/schedules \
   -H "Content-Type: application/json" \
   -d '{
     "title": "Team Standup",
-    "description": "Daily sync meeting",
+    "description": "Daily 15-minute sync",
     "start_time": "2025-06-01T09:00:00",
-    "end_time": "2025-06-01T09:30:00"
-  }'
+    "end_time":   "2025-06-01T09:30:00"
+  }' | python -m json.tool
 ```
 
-**Response `201 Created`:**
-```json
-{
-  "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-  "title": "Team Standup",
-  "description": "Daily sync meeting",
-  "start_time": "2025-06-01T09:00:00",
-  "end_time": "2025-06-01T09:30:00",
-  "created_at": "2025-05-28T12:00:00.000000"
-}
-```
-
-### List all items
+### List all
 
 ```bash
-curl http://127.0.0.1:8000/schedules
+curl -s http://localhost:8000/api/v1/schedules | python -m json.tool
 ```
 
-### Get item by ID
+### Get by ID
 
 ```bash
-curl http://127.0.0.1:8000/schedules/<item_id>
+curl -s http://localhost:8000/api/v1/schedules/<uuid> | python -m json.tool
 ```
 
-### Update an item
+### Update (partial)
 
 ```bash
-curl -X PUT http://127.0.0.1:8000/schedules/<item_id> \
+curl -s -X PUT http://localhost:8000/api/v1/schedules/<uuid> \
   -H "Content-Type: application/json" \
-  -d '{"title": "Updated Standup", "end_time": "2025-06-01T09:45:00"}'
+  -d '{"title": "Updated Standup", "end_time": "2025-06-01T09:45:00"}' \
+  | python -m json.tool
 ```
 
-### Delete an item
+### Delete
 
 ```bash
-curl -X DELETE http://127.0.0.1:8000/schedules/<item_id>
+curl -s -o /dev/null -w "%{http_code}" \
+  -X DELETE http://localhost:8000/api/v1/schedules/<uuid>
+# → 204
 ```
-
-Returns `204 No Content` on success.
 
 ---
 
-## Notes
+## Design Decisions
 
-- **In-memory storage** — data is lost when the server restarts. Swap `db: List[ScheduleItem]` with a real database (e.g. PostgreSQL via SQLAlchemy or SQLModel) for production use.
-- **Validation** — `end_time` must be strictly after `start_time`; violating this returns `422 Unprocessable Entity`.
-- **Partial updates** — the `PUT /schedules/{id}` endpoint accepts any subset of the updatable fields; omitted fields remain unchanged.
+| Decision | Rationale |
+|----------|-----------|
+| Three-schema pattern (`Create` / `Update` / `Read`) | Keeps request validation separate from the ORM model; avoids accidentally exposing or accepting server-set fields. |
+| `ScheduleItemUpdate` all-optional fields | Enables true partial updates without a separate `PATCH` endpoint. |
+| CRUD layer has no FastAPI imports | Pure Python functions; independently unit-testable without spinning up an HTTP server. |
+| `lifespan` instead of `@app.on_event` | `on_event` is deprecated in FastAPI ≥ 0.93; `lifespan` is the modern replacement. |
+| `StaticPool` in tests | Ensures pytest's in-memory SQLite uses a single connection so table state persists across the test request/response cycle. |
